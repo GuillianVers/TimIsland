@@ -17,12 +17,13 @@ class Famille:
         if self.nom is None:
             self.nom = self.rng.choice(NOMS)
 
-        self.chef_famille : Habitant = habitant
+        
         self.membres : list[Habitant] = []
         self.maison : Optional[Maison] = None
         self.commande_maison : Optional[int] = None
         self.ajouter_membre(habitant)
-
+        self.chef_famille : Habitant = self.membres[0]
+        
         self.monnaie : int = self.rng.randint(0, 10)  # argent que possède l'habitant
         self.nourriture : int = self.rng.randint(0, 10)  # niveau de nourriture
         self.bois : int = 0  # quantité de bois que possède l'habitant
@@ -35,27 +36,20 @@ class Famille:
     def ajouter_membre(self, habitant : Habitant) -> None :
         self.membres.append(habitant)
         habitant.famille = self
-        habitant.nom = self.nom
-        if self.maison is not None:
-            habitant.position = self.maison.position
 
     def retirer_membre(self, membre: Habitant, monde : Monde) -> None:
         self.membres.remove(membre)
         membre.famille = None
         if self.chef_famille == membre:
-            doyens : List[Habitant] = sorted(self.membres, key=lambda h: (h.age, h.prenom, h.nom))
-            if doyens:
-                self.chef_famille = doyens[-1]
+            self.chef_famille = self.membres[0] if self.membres else None
         if not self.membres:
             if isinstance(self.maison, Maison):
-                self.maison.vacante = True
                 self.maison.retirer_occupant(self)
             monde.familles.remove(self)
 
     def naissance(self, monde : Monde) -> None :
-        from habitant import Habitant
         capacité : int = monde.cible_population
-        population : int = len(monde.habitants)
+        population : int = len([h for f in monde.familles for h in f.membres])
         facteur : float = max(0.0, min(1.6, 2.0 - population / max(capacité, 1)))
         taux_base : float = 0.38
         for membre in list(self.membres):
@@ -65,9 +59,8 @@ class Famille:
                         if membre.rng.random() <= taux_base * facteur:
                             mere : Habitant = membre
                             pere : Habitant = membre.conjoint
-                            enfant : Habitant = Habitant(self, mere.rng.randint(0,99999) ^ pere.rng.randint(0,99999), pere.position, 0, self.nom, monde.annee)
+                            enfant : Habitant = Habitant(self, mere.rng.randint(0,99999) ^ pere.rng.randint(0,99999), pere.position, 0, monde.annee)
                             self.ajouter_membre(enfant)
-                            monde.habitants.append(enfant)
 
 #-----------------------------------------------------------
     #Cycle Annuel
@@ -109,7 +102,7 @@ class Famille:
             return
         chef : Habitant = self.chef_famille
         amis : List[tuple[Habitant, float]] = [(h, chef.relations[h]) for h in chef.relations
-                if h.vivant and chef.relations[h] > 0]
+                if chef.relations[h] > 0]
         if not amis:
             return
         poids : float = sum(a for _, a in amis)
@@ -137,7 +130,7 @@ class Famille:
             return 
         chef = self.chef_famille
         amis = [(h, chef.relations[h]) for h in chef.relations
-                if h.vivant and chef.relations[h] > 0]
+                if chef.relations[h] > 0]
         if not amis:
             return chef.position
         poids = sum(a for _, a in amis)
@@ -163,7 +156,7 @@ class Famille:
             return
         maison_prefere : Optional[Maison] = None
         for maison in monde.maisons:
-            if isinstance(maison, Maison) and maison.vacante and 0 < maison.valeur <= self.monnaie:
+            if isinstance(maison, Maison) and maison.occupants is None and 0 < maison.valeur <= self.monnaie:
                 if maison_prefere is None or maison_prefere.valeur < maison.valeur:
                     maison_prefere = maison
         if maison_prefere is not None:
@@ -173,6 +166,8 @@ class Famille:
 
     def commander_maison (self, monde: Monde) -> None :
         if self.bois < 5: #Acheter du bois    
+            self.chef_famille.cible = None
+            self.chef_famille.chemin = []
             self.chef_famille.action = "acheter_bois"
             return
         if self.monnaie >= 5:
@@ -184,13 +179,47 @@ class Famille:
                 self.monnaie -= valeur_maison
                 self.commande_maison = valeur_maison
             else:
+                self.chef_famille.cible = None
+                self.chef_famille.chemin = []
                 self.chef_famille.action = None
         else:
+            self.chef_famille.cible = None
+            self.chef_famille.chemin = []
             self.chef_famille.action = None
 
     def emmenager (self, maison : Maison) -> None :
         maison.ajouter_occupant(self)
-        maison.vacante = False
         self.maison : Maison = maison
         for m in self.membres:
             m.position = maison.position
+
+
+#-----------------------------------------------------------
+    #Snapshots
+#-----------------------------------------------------------
+
+    def snapshot(self) -> dict:
+        return {
+            "id": id(self),
+            "rng": self.rng.getstate(),
+            "nom": self.nom,
+            "chef_famille": id(self.chef_famille),
+            "membres": [m.snapshot() for m in self.membres],
+            "maison": id(self.maison) if self.maison else None,
+            "commande_maison": self.commande_maison,
+            "monnaie": self.monnaie,
+            "nourriture": self.nourriture,
+            "bois": self.bois
+        }
+    
+    def restaurer_snapshot(self, snapshot : dict, hab_map: dict, maison_map: dict) -> None:
+        self.rng = random.Random()
+        self.rng.setstate(snapshot["rng"])
+        self.nom = snapshot["nom"]
+        self.membres = [hab_map[m["id"]] for m in snapshot["membres"]]
+        self.chef_famille = hab_map.get(snapshot["chef_famille"])
+        self.maison = maison_map.get(snapshot["maison"]) if snapshot["maison"] is not None else None
+        self.commande_maison = snapshot.get("commande_maison")
+        self.monnaie = snapshot.get("monnaie", 0)
+        self.nourriture = snapshot.get("nourriture", 0)
+        self.bois = snapshot.get("bois", 0)

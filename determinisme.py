@@ -18,6 +18,7 @@ Pas besoin de pygame ni d'affichage : on ne touche qu'à la logique.
 import hashlib
 from carte import Carte
 from monde import Monde
+from habitant import Habitant
 
 SEED = 150593
 TAILLE = 65
@@ -29,7 +30,7 @@ POPULATION_BASE = 50
 ANNEES_PRECHAUFFAGE = 3
 
 
-def signature(monde):
+def signature(monde: Monde):
     """
     Produit une chaîne de caractères qui résume l'état du monde.
 
@@ -48,15 +49,20 @@ def signature(monde):
         f"annee={monde.annee} "
         f"jour={monde.jour_annee} "
         f"minute={monde.minute} "
-        f"pop={len(monde.habitants)} "
+        f"pop={sum(len(f.membres) for f in monde.familles)} "
         f"fam={len(monde.familles)} "
         f"maisons={len(monde.maisons)}"
     )
 
     # Habitants, triés par clé stable
+
+    habitants : list[Habitant]= []
+    for f in monde.familles:
+        for m in f.membres:
+            habitants.append(m)
     habitants_tries = sorted(
-        monde.habitants,
-        key=lambda h: (h.prenom, h.nom, h.annee_arrivee, h.sexe),
+        habitants,
+        key=lambda h: (h.prenom, h.famille.nom, h.annee_arrivee, h.sexe),
     )
     for h in habitants_tries:
         # Ressources de la famille (sur la Famille, pas l'habitant)
@@ -72,7 +78,7 @@ def signature(monde):
         # Conjoint et meilleure relation : on identifie par prénom+nom+arrivée
         # (jamais par id(), qui change à chaque recréation d'objet)
         if h.conjoint is not None:
-            conjoint = f"{h.conjoint.prenom}{h.conjoint.nom}{h.conjoint.annee_arrivee}"
+            conjoint = f"{h.conjoint.prenom}{h.conjoint.famille.nom}{h.conjoint.annee_arrivee}"
         else:
             conjoint = "-"
 
@@ -84,9 +90,9 @@ def signature(monde):
         rng_hab = hashlib.md5(repr(h.rng.getstate()).encode()).hexdigest()[:8]
 
         parties.append(
-            f"{h.prenom}|{h.nom}|{h.sexe}|age={h.age}|pos={h.position}"
-            f"|metier={h.metier}|vivant={h.vivant}|humeur={h.humeur}"
-            f"|malade={h.malade}|affame={h.affame}"
+            f"{h.prenom}|{h.famille.nom}|{h.sexe}|age={h.age}|pos={h.position}"
+            f"|metier={h.metier}|humeur={h.humeur}"
+            f"|malade={h.malade}"
             f"|monnaie={monnaie}|nourriture={nourriture}|bois={bois}"
             f"|maison={a_maison}|conjoint={conjoint}|rel={nb_relations}"
             f"|rng={rng_hab}"

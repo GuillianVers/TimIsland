@@ -271,3 +271,69 @@ class Carte:
                     surface.blit(Carte._sprites_herbe[flore.niveau -1], rect)
                 elif isinstance(flore , Arbre):
                     surface.blit(Carte._sprites_arbre[flore.niveau -1], rect)
+
+
+#-----------------------------------------------------------
+    #Snapshot
+#-----------------------------------------------------------
+
+    def snapshot(self) -> dict:
+        return {
+            "taille": self.taille,
+            "pixels_par_case": self.pixels_par_case,
+            "seed": self.seed,
+            "rng": self.rng.getstate(),
+            "carte_hauteurs": self.carte_hauteurs,
+            "carte_eau": self.carte_eau,
+            "carte_flore": [[f.snapshot() if f is not None else None for f in row] for row in self.carte_flore],
+            "carte_maisons": [[m.snapshot() if m is not None else None for m in row] for row in self.carte_maisons]
+        }
+    
+    def restaurer_snapshot(self, snapshot : dict, famille_map: dict, hab_map: dict) -> dict:
+        self.rng = random.Random()
+        self.rng.setstate(snapshot["rng"])
+        self.carte_hauteurs = snapshot["carte_hauteurs"]
+        self.carte_eau = snapshot["carte_eau"]
+
+        nouvelle_flore = [[None for _ in range(self.taille)] for _ in range(self.taille)]
+        for y, ligne in enumerate(snapshot["carte_flore"]):
+            for x, fd in enumerate(ligne):
+                if fd is None:
+                    continue
+                if fd["type"] == "Herbe":
+                    h = Herbe.__new__(Herbe)
+                    h.restaurer_snapshot(fd)
+                    nouvelle_flore[y][x] = h
+                elif fd["type"] == "Arbre":
+                    a = Arbre.__new__(Arbre)
+                    a.restaurer_snapshot(fd)
+                    nouvelle_flore[y][x] = a
+                elif fd["type"] == "Champ":
+                    c = Champ.__new__(Champ)
+                    c.restaurer_snapshot(fd, famille_map)
+                    nouvelle_flore[y][x] = c
+        self.carte_flore = nouvelle_flore
+
+        nouvelle_maisons = [[None for _ in range(self.taille)] for _ in range(self.taille)] 
+        maison_map = {}
+        for y, ligne in enumerate(snapshot["carte_maisons"]):
+            for x, cd in enumerate(ligne):
+                if cd is None:
+                    continue
+                if cd["type"] == "Maison":
+                    m = Maison.__new__(Maison)
+                    m.restaurer_snapshot(cd, famille_map)
+                    m.position = (x, y)
+                elif cd["type"] == "Abri":
+                    m = Abri.__new__(Abri)
+                    m.restaurer_snapshot(cd, famille_map)
+                    m.position = (x, y)
+                elif cd["type"] == "Chantier":
+                    m = Chantier.__new__(Chantier)
+                    m.restaurer_snapshot(cd, hab_map, famille_map)
+                    m.position = (x, y)
+                nouvelle_maisons[y][x] = m
+                maison_map[cd["id"]] = m
+        self.carte_maisons = nouvelle_maisons
+        self.mettre_a_jour_couts()
+        return maison_map

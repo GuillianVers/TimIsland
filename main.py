@@ -77,13 +77,14 @@ while True:
     cam_y : int = joueur.y -  CASES_Y // 2
     temps.avancer(dt_reel)
     habitants_proches : list[Habitant] = []
-    for habitant in monde.habitants: 
-        if habitant.vivant and habitant.position == (joueur.x, joueur.y):
-            habitants_proches.append(habitant)
+    for famille in monde.familles:
+        for habitant in famille.membres:
+            if habitant.position == (joueur.x, joueur.y):
+                habitants_proches.append(habitant)
 
     surface_native.fill((0,0,0))
     pygame.draw.rect(surface_native, (20,20,20), (0, 0, LARGEUR_NATIVE, HAUTEUR_HUD))
-    hud : str = f"{temps.annee} {temps.saison[:3]}{temps.jour_saison} {temps.heure:02d}h{temps.minute_courante:02d} Pop:{len([h for h in monde.habitants if h.vivant])}"
+    hud : str = f"{temps.annee} {temps.saison[:3]}{temps.jour_saison} {temps.heure:02d}h{temps.minute_courante:02d} Pop:{len([h for f in monde.familles for h in f.membres])}"
     surface_native.blit(font_native.render(hud, False, (255, 255, 255)), (2,4))
     viewport : pygame.Surface = surface_native.subsurface(pygame.Rect(0, HAUTEUR_HUD, LARGEUR_NATIVE, HAUTEUR_NATIVE - HAUTEUR_HUD))       
     carte.afficher_carte(viewport, cam_x, cam_y, CASES_X, CASES_Y)
@@ -93,9 +94,9 @@ while True:
         h : Habitant = habitants_proches[0]
         statut = ("+" if h.malade else "") + ("!" if h.affame else "")
         lignes_overlay : list[str]= [
-            f"{h.prenom} {h.nom[:1]} {h.age}a {h.metier[:3]}",
-            f"M:{h.famille.monnaie} N:{h.famille.nourriture} B:{h.famille.bois} {statut}",
-            f"action : {h.action}"
+            f"{h.prenom} {h.famille.nom[:1]} {h.age}a {h.metier.nom[:3]}",
+            f"M:{h.famille.monnaie}N:{h.famille.nourriture}B:{h.famille.bois}F:{int(h.faim.valeur)}S:{int(h.fatigue.valeur)}A:{int(h.solitude.valeur)} {statut}",
+            f"{h.action}"
         ]
         fond_overlay = pygame.Surface((LARGEUR_NATIVE, 20))
         fond_overlay.set_alpha(150)
